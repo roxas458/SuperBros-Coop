@@ -13,7 +13,9 @@ var enemies: Array[Node2D] = []
 var blocks: Array[StaticBody2D] = []
 var hud: Label
 var shop: VBoxContainer
-var playing: bool = true
+var playing: bool = false
+var menu: VBoxContainer
+var touch: Control
 var shield: Array[bool] = [false,false]
 var magnet: bool = false
 var immunity: Array[float] = [0.0,0.0]
@@ -42,7 +44,66 @@ func _ready() -> void:
 		button.text = item[0]
 		button.pressed.connect(buy.bind(int(item[1]),int(item[2])))
 		shop.add_child(button)
+	shop.hide()
+	menu = VBoxContainer.new()
+	menu.position = Vector2(360,140)
+	layer.add_child(menu)
+	var title := Label.new()
+	title.text = "SUPER BROS CO-OP"
+	menu.add_child(title)
+	for entry in ["New game","Continue","Quit"]:
+		var button := Button.new()
+		button.text = entry
+		button.pressed.connect(menu_action.bind(entry))
+		menu.add_child(button)
+		if entry == "Continue":
+			button.disabled = not FileAccess.file_exists("user://progress.json")
+	touch = Control.new()
+	layer.add_child(touch)
+	touch.hide()
+	for i in range(2):
+		for j in range(4):
+			var action := "p%d_%s" % [i+1,actions[j]]
+			var joy := InputEventJoypadButton.new()
+			joy.device = i
+			joy.button_index = [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_A,JOY_BUTTON_B][j]
+			InputMap.action_add_event(action,joy)
+			var key := TouchScreenButton.new()
+			var shape := RectangleShape2D.new()
+			shape.size = Vector2(64,64)
+			key.shape = shape
+			key.position = Vector2(45+i*620+j*72,490)
+			key.action = action
+			var label := Label.new()
+			label.text = ["<",">","Jump","Skill"][j]
+			label.position = Vector2(-24,-12)
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			key.add_child(label)
+			touch.add_child(key)
+
+func menu_action(entry: String) -> void:
+	if entry == "Quit":
+		get_tree().quit()
+		return
+	var saved: Dictionary = {}
+	if entry == "Continue" and FileAccess.file_exists("user://progress.json"):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://progress.json"))
+		if parsed is Dictionary:
+			saved = parsed
+	level_index = clampi(int(saved.get("level",0)),0,levels.size()-1)
+	coins = maxi(0,int(saved.get("coins",0)))
+	score = maxi(0,int(saved.get("score",0)))
+	magnet = bool(saved.get("magnet",false))
+	var saved_shield: Array = saved.get("shield",[false,false])
+	for i in range(2):
+		shield[i] = bool(saved_shield[i]) if saved_shield.size() == 2 else false
+	menu.hide()
 	load_world()
+	var health: Array = saved.get("hp",[3,3])
+	if health.size() == 2:
+		for i in range(2):
+			players[i].hp = clampi(int(health[i]),1,5)
+	touch.visible = DisplayServer.is_touchscreen_available()
 
 func visual(parent: Node2D, size: Vector2, color: Color) -> Polygon2D:
 	var polygon := Polygon2D.new()
@@ -153,7 +214,7 @@ func _physics_process(delta: float) -> void:
 	var alive := 0
 	var goal := false
 	for i in range(2):
-		var p := players[i]
+		var p: CharacterBody2D = players[i]
 		immunity[i] = maxf(0.0,immunity[i]-delta)
 		if p.hp == 0:
 			continue
@@ -165,7 +226,7 @@ func _physics_process(delta: float) -> void:
 			p.velocity = Vector2.ZERO
 		for j in range(p.get_slide_collision_count()):
 			var hit := p.get_slide_collision(j)
-			var b := hit.get_collider()
+			var b: Object = hit.get_collider()
 			if b is StaticBody2D and b.has_meta("kind"):
 				if b.get_meta("kind") == "question" and hit.get_normal().y > 0.5 and not b.get_meta("used"):
 					b.set_meta("used",true)
