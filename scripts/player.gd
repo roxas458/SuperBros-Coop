@@ -4,6 +4,9 @@ var player_id: int = 1
 var hp: int = 3
 var cooldown: float = 0.0
 var ice: bool = false
+var facing: int = 1
+var shielded: bool = false
+var invulnerable: float = 0.0
 
 func _ready() -> void:
 	var shape := RectangleShape2D.new()
@@ -17,6 +20,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var prefix := "p%d_" % player_id
 	var direction := Input.get_axis(prefix + "left", prefix + "right")
+	if direction != 0:
+		facing = int(direction)
+	queue_redraw()
 	var speed := 312.0 if player_id == 1 else 276.0
 	cooldown = maxf(0.0, cooldown - delta)
 	if cooldown < 0.55:
@@ -34,5 +40,13 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 func _draw() -> void:
-	draw_rect(Rect2(-16, -22, 32, 44), Color.CORAL if player_id == 1 else Color.SEA_GREEN)
-	draw_rect(Rect2(-10, -16, 20, 14), Color.WHEAT)
+	if invulnerable > 0 and int(invulnerable * 15) % 2 == 0:
+		return
+	draw_rect(Rect2(-12,-8,24,30),Color("#ef4444") if player_id == 1 else Color("#22c55e"))
+	draw_rect(Rect2(-10,-18,20,14),Color("#ffdbac"))
+	var hat := Color("#b91c1c") if player_id == 1 else Color("#15803d")
+	draw_rect(Rect2(-12,-22,24,6),hat)
+	draw_rect(Rect2(-4 if facing == 1 else -16,-19,18,3),hat)
+	draw_rect(Rect2(4 if facing == 1 else -8,-14,3,4),Color.BLACK)
+	if shielded:
+		draw_arc(Vector2.ZERO,28,0,TAU,40,Color("#38bdf8"),3,true)
